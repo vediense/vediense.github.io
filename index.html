@@ -1,3 +1,5 @@
+
+
 <!DOCTYPE html>
 <html lang="en">
 
@@ -1193,6 +1195,229 @@ section{padding:48px 0;border-top:1px solid var(--line);scroll-margin-top:8px}.s
     <p id="bibtex-status" role="status" aria-live="polite"></p>
   </div>
 </dialog>
+<script id="academic-ga4-tracking">
+/* Academic website GA4 tracking. Keep this code before the BibTeX script. */
+(() => {
+  'use strict';
+  if (window.academicAnalytics) return;
+  // Set to your existing GA4 web stream ID. No second tag is installed if an
+  // existing Google tag or Google Tag Manager container is detected.
+  const MEASUREMENT_ID = 'G-6P3WGPCSWK';
+  const ID_VALID = /^G-[A-Z0-9]+$/.test(MEASUREMENT_ID);
+  const IS_LOCAL = location.protocol === 'file:' ||
+    ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  const compact = value => String(value ?? '').replace(/\s+/g, ' ').trim();
+  const limit = value => Array.from(compact(value)).slice(0, 100).join('');
+  const slug = value => compact(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+  const hasGTM = () => !!document.querySelector('script[src*="googletagmanager.com/gtm.js"]') ||
+    Object.keys(window.google_tag_manager || {}).some(key => /^GTM-/.test(key));
+  const hasGoogleTag = () => typeof window.gtag === 'function' ||
+    !!document.querySelector('script[src*="googletagmanager.com/gtag/js"]');
+  let transport = null;
+  const pending = [];
+  function setup() {
+    if (transport) return;
+    if (typeof window.gtag === 'function') {
+      transport = (name, params) => window.gtag('event', name,
+        ID_VALID ? { ...params, send_to: MEASUREMENT_ID } : params);
+    } else if (hasGTM()) {
+      // GTM-only installations require a Custom Event trigger and a GA4 Event tag.
+      transport = (name, params) => {
+        window.dataLayer = window.dataLayer || [];
+        window.dataLayer.push({ content_id: null, content_title: null, content_type: null,
+          publication_year: null, research_topic: null, source_section: null,
+          link_type: null, interaction_source: null, event: name, academic_event: true, ...params });
+      };
+    } else if (hasGoogleTag()) {
+      // A Google tag script is already present: use its existing command queue.
+      window.dataLayer = window.dataLayer || [];
+      window.gtag = function () { window.dataLayer.push(arguments); };
+      transport = (name, params) => window.gtag('event', name,
+        ID_VALID ? { ...params, send_to: MEASUREMENT_ID } : params);
+    } else if (ID_VALID && !IS_LOCAL && document.readyState !== 'loading') {
+      // Standalone HTML: configure the existing stream only if no tag was found.
+      window.dataLayer = window.dataLayer || [];
+      window.gtag = function () { window.dataLayer.push(arguments); };
+      window.gtag('js', new Date());
+      window.gtag('config', MEASUREMENT_ID);
+      const tag = document.createElement('script');
+      tag.async = true;
+      tag.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(MEASUREMENT_ID);
+      document.head.appendChild(tag);
+      transport = (name, params) => window.gtag('event', name,
+        { ...params, send_to: MEASUREMENT_ID });
+    }
+    if (transport) {
+      pending.splice(0).forEach(([name, params]) => transport(name, params));
+    }
+  }
+  function track(name, fields = {}) {
+    // Only static site content and interaction metadata; never search input,
+    // clipboard contents, email addresses, or complete destination URLs.
+    const params = Object.fromEntries(Object.entries(fields)
+      .filter(([, value]) => value != null && value !== '')
+      .map(([key, value]) => [key, limit(value)]));
+    try {
+      setup();
+      if (transport) transport(name, params);
+      else if (pending.length < 100) pending.push([name, params]);
+    } catch (_) { /* Analytics must never interrupt website interactions. */ }
+  }
+  setup();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setup, { once: true });
+  window.addEventListener('load', setup, { once: true });
+
+  const sectionOf = node => node.closest('section[id]')?.id ||
+    (node.closest('header') ? 'navigation' : node.closest('.hero') ? 'home' : 'other');
+  const titleOf = row => compact(row.querySelector('.paper-title, .pub-title')?.textContent);
+  const bibLink = row => row.querySelector('a[href^="data:application/x-bibtex;"]');
+  const bibKey = link => link?.getAttribute('download')?.replace(/\.bib$/i, '') || '';
+  const yearOf = row => compact(row.querySelector('.paper-meta, .pub-meta')?.textContent)
+    .match(/\b(?:19|20)\d{2}\b/)?.[0] || '';
+  const byId = new Map();
+  const byUrl = new Map();
+
+  // The full publication list is canonical: repeated featured cards and
+  // recent updates use the same citation identifier and metadata.
+  function paperFields(row) {
+    const title = titleOf(row);
+    const id = bibKey(bibLink(row)) || slug(title);
+    return {
+      content_id: id, content_title: title,
+      content_type: row.closest('#research') ? 'working_paper' : 'publication',
+      publication_year: yearOf(row),
+      research_topic: row.dataset.topics || compact(row.querySelector('.topic-label')?.textContent)
+    };
+  }
+  function policyFields(row) {
+    const title = titleOf(row);
+    return {
+      content_id: 'policy-' + slug(title),
+      content_title: title, content_type: 'policy_article',
+      publication_year: yearOf(row) ||
+        compact(row.closest('details')?.querySelector('summary')?.textContent).match(/^(?:19|20)\d{2}/)?.[0]
+    };
+  }
+  const papers = document.querySelectorAll('#research .paper, #publications .pub');
+  papers.forEach(row => {
+    const fields = paperFields(row);
+    byId.set(fields.content_id, fields);
+    row.querySelectorAll('.paper-links a[href^="http"]').forEach(a => byUrl.set(a.href, fields));
+  });
+  document.querySelectorAll('#other-pubs .pub').forEach(row => {
+    const fields = policyFields(row);
+    row.querySelectorAll('a[href^="http"]').forEach(a => byUrl.set(a.href, fields));
+  });
+
+  function citationFields(link) {
+    const id = bibKey(link);
+    if (id === 'all-papers') return {
+      content_id: 'all-papers', content_title: 'All research papers',
+      content_type: 'bibliography', source_section: sectionOf(link)
+    };
+    const row = link.closest('.paper, .pub, .selected-publication');
+    return { ...(byId.get(id) || (row ? paperFields(row) : {})), source_section: sectionOf(link) };
+  }
+  window.academicAnalytics = { track, citationFields };
+
+  // Single delegated listener for links and topic controls. BibTeX modal
+  // opens prevent the original link's default action, so they are tracked
+  // by the modal handler instead of as downloads.
+  function handleClick(event) {
+    if (event.defaultPrevented || (event.type === 'auxclick' && event.button !== 1)) return;
+    const control = event.target.closest?.('a, button');
+    if (!control) return;
+    if (control.matches('[data-topic-jump], .topic-filters [data-topic]')) {
+      if (event.type !== 'click') return;
+      // Topic cards only change the filter on ordinary clicks.
+      track('research_topic_click', {
+        research_topic: control.dataset.topicJump || control.dataset.topic,
+        source_section: sectionOf(control),
+        interaction_source: control.hasAttribute('data-topic-jump') ? 'topic_card' : 'publication_filter'
+      });
+      return;
+    }
+    if (control.tagName !== 'A') return;
+    const href = control.getAttribute('href') || '';
+    if (href.startsWith('data:application/x-bibtex;') && control.hasAttribute('download')) {
+      if (control.id !== 'bibtex-download') {
+        track('bibtex_download', { ...citationFields(control), interaction_source: 'direct_link' });
+      }
+      return;
+    }
+    if (!/^https?:/i.test(href)) return;
+    const source_section = sectionOf(control);
+    if (/\/CV[^/]*\.pdf$/i.test(new URL(control.href).pathname)) {
+      track('cv_download', { source_section, link_type: 'cv_pdf' });
+      return;
+    }
+    const row = control.closest('.paper, .pub, .selected-publication');
+    const known = byUrl.get(control.href);
+    let fields = known;
+    if (row && control.closest('#other-pubs')) fields = policyFields(row);
+    else if (row && control.closest('#research, #publications, #selected-publications')) {
+      const own = paperFields(row);
+      fields = byId.get(own.content_id) || own;
+    }
+    if (!fields) return;
+    const link_type = fields.content_type === 'policy_article' ? 'article' :
+      /working paper/i.test(control.textContent) || fields.content_type === 'working_paper'
+        ? 'working_paper' : 'published_version';
+    track(fields.content_type === 'policy_article' ? 'policy_article_click' : 'paper_click',
+      { ...fields, source_section, link_type });
+  }
+  document.addEventListener('click', handleClick);
+  document.addEventListener('auxclick', handleClick);
+
+  // Section exposure: meaningful viewport overlap for 750 ms, once per
+  // section per page load. This includes long sections and direct anchors.
+  const sections = [...document.querySelectorAll('main section[id]')];
+  const seen = new Set();
+  const entered = new Map();
+  let scheduled = false;
+  let dwellTimer;
+  function checkSections() {
+    scheduled = false;
+    clearTimeout(dwellTimer);
+    if (document.visibilityState !== 'visible') { entered.clear(); return; }
+    const top = Math.max(0, document.querySelector('header')?.getBoundingClientRect().bottom || 0);
+    const bottom = window.innerHeight;
+    const available = Math.max(0, bottom - top);
+    let next = Infinity;
+    const now = performance.now();
+    for (const section of sections) {
+      if (seen.has(section.id)) continue;
+      const rect = section.getBoundingClientRect();
+      const overlap = Math.max(0, Math.min(bottom, rect.bottom) - Math.max(top, rect.top));
+      const threshold = Math.min(160, rect.height / 2, available / 4);
+      if (threshold > 0 && overlap >= threshold) {
+        if (!entered.has(section.id)) entered.set(section.id, now);
+        const remaining = 750 - (now - entered.get(section.id));
+        if (remaining <= 0) {
+          seen.add(section.id);
+          entered.delete(section.id);
+          track('section_view', { source_section: section.id });
+        } else next = Math.min(next, remaining);
+      } else entered.delete(section.id);
+    }
+    if (Number.isFinite(next)) dwellTimer = setTimeout(checkSections, Math.ceil(next) + 5);
+  }
+  function scheduleSections() {
+    if (!scheduled) { scheduled = true; requestAnimationFrame(checkSections); }
+  }
+  window.addEventListener('scroll', scheduleSections, { passive: true });
+  window.addEventListener('resize', scheduleSections, { passive: true });
+  window.addEventListener('load', scheduleSections, { once: true });
+  document.addEventListener('visibilitychange', scheduleSections);
+  if (typeof ResizeObserver === 'function') {
+    const observer = new ResizeObserver(scheduleSections);
+    sections.forEach(section => observer.observe(section));
+  }
+  scheduleSections();
+})();
+</script>
 <script>
 (() => {
   const dialog = document.getElementById('bibtex-dialog');
@@ -1206,6 +1431,10 @@ section{padding:48px 0;border-top:1px solid var(--line);scroll-margin-top:8px}.s
   const download = document.getElementById('bibtex-download');
   let opener = null;
   let activeCitation = 0;
+  let citationAnalytics = {};
+  let programmaticCopy = false;
+  const trackCitation = (name, source, fields = citationAnalytics) =>
+    window.academicAnalytics?.track(name, { ...fields, interaction_source: source });
 
   document.querySelectorAll('a[href^="data:application/x-bibtex;base64,"][download]').forEach(link => {
     link.setAttribute('aria-haspopup', 'dialog');
@@ -1233,6 +1462,8 @@ section{padding:48px 0;border-top:1px solid var(--line);scroll-margin-top:8px}.s
       copy.textContent = 'Copy BibTeX';
       status.textContent = 'Copy the citation, or select the text manually.';
       dialog.showModal();
+      citationAnalytics = window.academicAnalytics?.citationFields(link) || {};
+      trackCitation('bibtex_open', 'citation_link');
       copy.focus();
     });
   });
@@ -1244,14 +1475,17 @@ section{padding:48px 0;border-top:1px solid var(--line);scroll-margin-top:8px}.s
   }
   select.addEventListener('click', () => {
     selectCitation();
+    trackCitation('bibtex_select', 'select_button');
     status.textContent = 'Citation selected. Press Ctrl+C or Command+C to copy.';
   });
   copy.addEventListener('click', async () => {
     const current = activeCitation;
     const value = entry.value;
+    const fields = { ...citationAnalytics };
     try {
       if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') throw new Error('Clipboard unavailable');
       await navigator.clipboard.writeText(value);
+      trackCitation('bibtex_copy', 'copy_button', fields);
       if (current !== activeCitation || !dialog.open) return;
       copy.textContent = 'Copied!';
       status.textContent = 'BibTeX citation copied to clipboard.';
@@ -1259,10 +1493,22 @@ section{padding:48px 0;border-top:1px solid var(--line);scroll-margin-top:8px}.s
       if (current !== activeCitation || !dialog.open) return;
       selectCitation();
       let copied = false;
+      programmaticCopy = true;
       try { copied = document.execCommand('copy'); } catch (_) {}
+      finally { programmaticCopy = false; }
+      if (copied) trackCitation('bibtex_copy', 'copy_button_fallback', fields);
       copy.textContent = copied ? 'Copied!' : 'Copy BibTeX';
       status.textContent = copied ? 'BibTeX citation copied to clipboard.' : 'Citation selected. Press Ctrl+C or Command+C to copy.';
     }
+  });
+  entry.addEventListener('copy', event => {
+    if (!programmaticCopy && !event.defaultPrevented && dialog.open &&
+        entry.selectionEnd > entry.selectionStart) {
+      trackCitation('bibtex_copy', 'manual_copy');
+    }
+  });
+  download.addEventListener('click', event => {
+    if (!event.defaultPrevented && dialog.open) trackCitation('bibtex_download', 'download_button');
   });
   document.getElementById('bibtex-close').addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => {
